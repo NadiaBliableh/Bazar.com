@@ -26,39 +26,62 @@ def init_db():
             )
         """)
 
-        book_count = connection.execute(
-            "SELECT COUNT(*) FROM books"
-        ).fetchone()[0]
+        # Initial catalog: four original books and three new books.
+        books = [
+            (
+                1,
+                "How to get a good grade in DOS in 40 minutes a day",
+                "Distributed Systems",
+                10.0,
+                10
+            ),
+            (
+                2,
+                "RPCs for Noobs",
+                "Distributed Systems",
+                12.0,
+                10
+            ),
+            (
+                3,
+                "Xen and the Art of Surviving Undergraduate School",
+                "Undergraduate School",
+                15.0,
+                10
+            ),
+            (
+                4,
+                "Cooking for the Impatient Undergrad",
+                "Undergraduate School",
+                8.0,
+                10
+            ),
+            (
+                5,
+                "How to finish Project 3 on time",
+                "Distributed Systems",
+                14.0,
+                10
+            ),
+            (
+                6,
+                "Why theory classes are so hard.",
+                "Undergraduate School",
+                11.0,
+                10
+            ),
+            (
+                7,
+                "Spring in the Pioneer Valley",
+                "Undergraduate School",
+                9.0,
+                10
+            )
+        ]
 
-        if book_count == 0:
-            books = [
-                (
-                    "How to get a good grade in DOS in 40 minutes a day",
-                    "Distributed Systems",
-                    10.0,
-                    10
-                ),
-                (
-                    "RPCs for Noobs",
-                    "Distributed Systems",
-                    12.0,
-                    10
-                ),
-                (
-                    "Xen and the Art of Surviving Undergraduate School",
-                    "Undergraduate School",
-                    15.0,
-                    10
-                ),
-                (
-                    "Cooking for the Impatient Undergrad",
-                    "Undergraduate School",
-                    8.0,
-                    10
-                )
-            ]
-
-            connection.executemany("""
-                INSERT INTO books (title, subject, price, quantity)
-                VALUES (?, ?, ?, ?)
-            """, books)
+        # Insert missing books without overwriting existing records.
+        connection.executemany("""
+            INSERT OR IGNORE INTO books
+            (id, title, subject, price, quantity)
+            VALUES (?, ?, ?, ?, ?)
+        """, books)

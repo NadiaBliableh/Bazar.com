@@ -26,6 +26,7 @@ def get_books():
     return jsonify([dict(book) for book in books])
 
 
+@app.route("/info/<int:book_id>", methods=["GET"])
 @app.route("/books/<int:book_id>", methods=["GET"])
 def get_book(book_id):
     with get_connection() as connection:
@@ -40,16 +41,17 @@ def get_book(book_id):
     return jsonify(dict(book))
 
 
+@app.route("/search/<path:subject>", methods=["GET"])
 @app.route("/books/search", methods=["GET"])
-def search_books():
-    subject = request.args.get("subject")
+def search_books(subject=None):
+    subject = subject or request.args.get("subject")
 
     if not subject:
         return jsonify({"error": "Subject is required"}), 400
 
     with get_connection() as connection:
         books = connection.execute(
-            "SELECT * FROM books WHERE subject = ?",
+            "SELECT * FROM books WHERE subject COLLATE NOCASE = ?",
             (subject,)
         ).fetchall()
 
@@ -57,6 +59,7 @@ def search_books():
 
 
 
+@app.route("/update/<int:book_id>", methods=["PUT"])
 @app.route("/books/<int:book_id>", methods=["PUT"])
 def update_book(book_id):
     data = request.get_json(silent=True)

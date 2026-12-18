@@ -29,11 +29,10 @@ def home():
 def search(topic):
     try:
         response = requests.get(
-            f"{CATALOG_URL}/books/search",
-            params={"subject": topic},
+            f"{CATALOG_URL}/search/{topic}",
             timeout=5
         )
-        
+
         books = response.json()
 
         print(f"\nSearch results for: {topic}", flush=True)
@@ -52,7 +51,6 @@ def search(topic):
 
         return jsonify(books), response.status_code
 
-
     except requests.RequestException:
         return jsonify({
             "error": "Catalog Service is unavailable"
@@ -63,10 +61,10 @@ def search(topic):
 def info(item_number):
     try:
         response = requests.get(
-            f"{CATALOG_URL}/books/{item_number}",
+            f"{CATALOG_URL}/info/{item_number}",
             timeout=5
         )
-        
+
         book = response.json()
 
         print(f"\nBook information for ID {item_number}:", flush=True)
@@ -84,7 +82,6 @@ def info(item_number):
 
         return jsonify(book), response.status_code
 
-
     except requests.RequestException:
         return jsonify({
             "error": "Catalog Service is unavailable"
@@ -95,10 +92,10 @@ def info(item_number):
 def purchase(item_number):
     try:
         response = requests.post(
-            f"{ORDER_URL}/orders",
-            json={"book_id": item_number},
-            timeout=10
+            f"{ORDER_URL}/purchase/{item_number}",
+            timeout=20
         )
+
         return jsonify(response.json()), response.status_code
 
     except requests.RequestException:

@@ -23,18 +23,39 @@ def home():
     })
 
 
+@app.route("/purchase/<int:book_id>", methods=["POST"])
 @app.route("/orders", methods=["POST"])
-def purchase_book():
-    data = request.get_json(silent=True)
+def purchase_book(book_id=None):
+    if book_id is None:
+        data = request.get_json(silent=True)
 
-    if not isinstance(data, dict):
-        return jsonify({"error": "JSON data is required"}), 400
+        if not isinstance(data, dict):
+            return jsonify({"error": "JSON data is required"}), 400
 
-    book_id = data.get("book_id")
+        book_id = data.get("book_id")
 
     if isinstance(book_id, bool) or not isinstance(book_id, int) or book_id <= 0:
         return jsonify({"error": "A valid book_id is required"}), 400
 
+    # Query the catalog before purchasing the book.
+    try:
+        query_response = requests.get(
+            f"{CATALOG_URL}/info/{book_id}",
+            timeout=5
+        )
+    except requests.RequestException:
+        return jsonify({
+            "error": "Catalog Service is unavailable"
+        }), 503
+
+    if query_response.status_code != 200:
+        return jsonify(query_response.json()), query_response.status_code
+
+    if query_response.json()["quantity"] <= 0:
+        return jsonify({
+            "error": "Book is out of stock"
+        }), 409
+    
     try:
         response = requests.post(
             f"{CATALOG_URL}/books/{book_id}/purchase",

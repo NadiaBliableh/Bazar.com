@@ -7,6 +7,8 @@ services:
     environment:
       DATABASE_PATH: /data/catalog.db
       REPLICA_ID: catalog1
+      REPLICA_ROLE: primary
+      PEER_URL: http://catalog2:5001
     volumes:
       - catalog_data:/data
     restart: unless-stopped
@@ -24,6 +26,8 @@ services:
     environment:
       DATABASE_PATH: /data/catalog.db
       REPLICA_ID: catalog2
+      REPLICA_ROLE: backup
+      PEER_URL: http://catalog:5001
     volumes:
       - catalog2_data:/data
     restart: unless-stopped

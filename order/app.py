@@ -12,6 +12,8 @@ CATALOG_URL = os.environ.get(
     "http://127.0.0.1:5001"
 )
 
+REPLICA_ID = os.environ.get("REPLICA_ID", "order1")
+
 init_db()
 
 
@@ -19,6 +21,7 @@ init_db()
 def home():
     return jsonify({
         "service": "Order Service",
+        "replica": REPLICA_ID,
         "status": "running"
     })
 

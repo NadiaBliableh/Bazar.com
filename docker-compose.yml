@@ -41,6 +41,7 @@ services:
     environment:
       CATALOG_URL: http://catalog:5001
       DATABASE_PATH: /data/orders.db
+      REPLICA_ID: order1
     volumes:
       - order_data:/data
     depends_on:
@@ -53,7 +54,26 @@ services:
       timeout: 5s
       retries: 5
       start_period: 10s
-
+  order2:
+    build: ./order
+    ports:
+      - "5005:5002"
+    environment:
+      CATALOG_URL: http://catalog:5001
+      DATABASE_PATH: /data/orders.db
+      REPLICA_ID: order2
+    volumes:
+      - order2_data:/data
+    depends_on:
+      catalog:
+        condition: service_healthy
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5002/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
   frontend:
     build: ./frontend
     ports:
@@ -78,3 +98,4 @@ volumes:
   catalog_data:
   catalog2_data:
   order_data:
+  order2_data:

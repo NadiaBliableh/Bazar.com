@@ -46,6 +46,8 @@ services:
       CATALOG_URL: http://catalog:5001
       DATABASE_PATH: /data/orders.db
       REPLICA_ID: order1
+      REPLICA_ROLE: primary
+      PEER_URL: http://order2:5002
     volumes:
       - order_data:/data
     depends_on:
@@ -66,6 +68,8 @@ services:
       CATALOG_URL: http://catalog:5001
       DATABASE_PATH: /data/orders.db
       REPLICA_ID: order2
+      REPLICA_ROLE: backup
+      PEER_URL: http://order:5002
     volumes:
       - order2_data:/data
     depends_on:

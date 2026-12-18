@@ -6,8 +6,26 @@ services:
       - "5001:5001"
     environment:
       DATABASE_PATH: /data/catalog.db
+      REPLICA_ID: catalog1
     volumes:
       - catalog_data:/data
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  catalog2:
+    build: ./catalog
+    ports:
+      - "5003:5001"
+    environment:
+      DATABASE_PATH: /data/catalog.db
+      REPLICA_ID: catalog2
+    volumes:
+      - catalog2_data:/data
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5001/', timeout=3)"]
@@ -58,4 +76,5 @@ services:
 
 volumes:
   catalog_data:
+  catalog2_data:
   order_data:

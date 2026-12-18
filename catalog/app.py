@@ -1,8 +1,10 @@
-
+import os
 from flask import Flask, jsonify, request
 from database import init_db, get_connection
 
 app = Flask(__name__)
+
+REPLICA_ID = os.environ.get("REPLICA_ID", "catalog1")
 
 init_db()
 
@@ -11,6 +13,7 @@ init_db()
 def home():
     return jsonify({
         "service": "Catalog Service",
+        "replica": REPLICA_ID,
         "status": "running",
         "database": "initialized"
     })

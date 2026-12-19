@@ -79,7 +79,7 @@ def restore_stock(book_id):
         response = requests.patch(
             f"{CATALOG_URL}/books/{book_id}/stock",
             json={"delta": 1},
-            timeout=15
+            timeout=30
         )
 
         if response.status_code == 200:
@@ -192,7 +192,7 @@ def purchase_book(book_id=None):
         try:
             response = requests.post(
                 f"{CATALOG_URL}/books/{book_id}/purchase",
-                timeout=15
+                timeout=30
             )
 
             if response.status_code != 200:

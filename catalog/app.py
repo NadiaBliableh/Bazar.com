@@ -1,7 +1,8 @@
 
 import os
 import requests
-from threading import RLock
+from threading import Lock, RLock
+from time import perf_counter
 
 from flask import Flask, jsonify, request
 from database import init_db, get_connection
@@ -12,7 +13,15 @@ REPLICA_ID = os.environ.get("REPLICA_ID", "catalog1")
 REPLICA_ROLE = os.environ.get("REPLICA_ROLE", "primary")
 PEER_URL = os.environ.get("PEER_URL")
 
+FRONTEND_URL = os.getenv("FRONTEND_URL", "http://frontend:5000").rstrip("/")
+FAIL_POLICY = os.getenv("INVALIDATE_FAIL_POLICY", "proceed").lower()
+if FAIL_POLICY not in ("proceed", "reject"):
+    raise ValueError("INVALIDATE_FAIL_POLICY must be proceed or reject")
+
+# SQLite has one writer. Serialize transactions with manual recovery only.
 WRITE_LOCK = RLock()
+book_locks = {}
+registry_lock = Lock()
 REPLICATION_FAILED = False
 
 init_db()
@@ -57,7 +66,7 @@ def forward_write_to_primary():
             method=request.method,
             url=f"{PEER_URL}{request.path}",
             json=request.get_json(silent=True),
-            timeout=15
+            timeout=30
         )
 
         return jsonify(response.json()), response.status_code
@@ -69,7 +78,51 @@ def forward_write_to_primary():
         }), 503
 
 
-def execute_replicated_update(
+def book_lock(book_id):
+    with registry_lock:
+        return book_locks.setdefault(book_id, Lock())
+
+
+def invalidate(book_id, phase):
+    for attempt in range(4):
+        start = perf_counter()
+        status = "unreachable"
+        try:
+            response = requests.post(
+                f"{FRONTEND_URL}/cache/invalidate/{book_id}", timeout=2
+            )
+            status = response.status_code
+        except requests.RequestException as error:
+            app.logger.warning("Invalidation attempt %d failed: %s", attempt + 1, error)
+        ms = round((perf_counter() - start) * 1000)
+        print(f"[Invalidate] sent book={book_id} phase={phase} status={status} ms={ms}",
+              flush=True)
+        if status == 200:
+            return True
+
+    app.logger.warning("Invalidation failed book=%s phase=%s policy=%s",
+                       book_id, phase, FAIL_POLICY)
+    return FAIL_POLICY == "proceed"
+
+
+def execute_replicated_update(book_id, sql, values, conflict_message):
+    # Forwarded requests take this lock here. The backup must stay free
+    # to handle our synchronous replication callback while forwarding.
+    with book_lock(book_id):
+        if REPLICATION_FAILED:
+            return jsonify(error="Replication recovery required"), 503
+        if not invalidate(book_id, "pre"):
+            return jsonify(error="Cache invalidation failed before write"), 503
+
+        result, status = apply_update(book_id, sql, values, conflict_message)
+        if status == 200 and not invalidate(book_id, "post"):
+            return jsonify(error="Cache invalidation failed after commit",
+                           message="Write committed; do not retry blindly"), 503
+
+    return result, status
+
+
+def apply_update(
     book_id,
     sql,
     values,
@@ -345,7 +398,7 @@ def replicate_book():
             "error": "Invalid book data"
         }), 400
 
-    with WRITE_LOCK:
+    with book_lock(book["id"]):
         with get_connection() as connection:
             connection.execute("""
                 INSERT INTO books

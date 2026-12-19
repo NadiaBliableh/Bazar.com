@@ -7,7 +7,7 @@ the Distributed and Operating Systems (DOS) course.
 ## 1. Project Overview
 
 Bazar.com is a small online bookstore containing
-four books in two categories:
+seven books in two categories:
 
 - Distributed Systems
 - Undergraduate School
@@ -61,27 +61,12 @@ and exchange JSON responses.
 - Docker Compose
 - Git and GitHub
 
-## 4. Project Structure
+## 4. Project structure
 
-Bazar.com/
-- catalog/
-  - app.py
-  - database.py
-  - requirements.txt
-  - Dockerfile
-- order/
-  - app.py
-  - database.py
-  - requirements.txt
-  - Dockerfile
-- frontend/
-  - app.py
-  - requirements.txt
-  - Dockerfile
-- docs/
-  - test-results.md
-- docker-compose.yml
-- README.md
+Each service directory contains its Flask app, dependencies and Dockerfile.
+Catalog and order each have a SQLite database module. Compose runs two
+copies of each backend and one frontend. See [design notes](docs/design-notes.md)
+for consistency guarantees, failure handling and recovery.
 
 ## 5. How to Run
 
@@ -92,7 +77,7 @@ Install:
 - Git
 - Docker Desktop with Docker Compose
 
-No local Python installation is required.
+Docker provides Python for the services and benchmark runner.
 
 ### Step 1: Clone the Repository
 
@@ -118,13 +103,13 @@ microservices in separate Linux containers.
 docker compose ps
 ```
 
-All three containers should have an Up status.
+Wait for all five containers to be healthy.
 
 ### Step 4: Access Services
 
 - Frontend: http://localhost:5000
-- Catalog: http://localhost:5001
-- Order: http://localhost:5002
+- Catalog primary and backup at http://localhost:5001 and http://localhost:5003
+- Order primary and backup at http://localhost:5002 and http://localhost:5005
 
 ## 6. REST API Endpoints
 
@@ -221,51 +206,77 @@ and an initial stock of two resulted in:
 This test demonstrated correct stock handling
 for the tested scenario.
 
-## 10. Testing
+## 10. Cache controls and Part 2 tests
 
-The application was tested for:
+Compose defaults to CACHE_ENABLED=true, CACHE_MAX_ENTRIES=100 and CACHE_LOG=true.
+Set these in a root .env file and run `docker compose up --build -d` to apply
+changes. Use CACHE_LOG=false to quiet the frontend hit, miss and routing logs.
+The catalog uses FRONTEND_URL=http://frontend:5000 and INVALIDATE_FAIL_POLICY=proceed.
+Choose reject for a 503 on failed invalidation. A post-commit 503 can mean the
+write already took effect. Check the replicas before retrying.
 
-- Docker deployment
-- Service communication
-- Book searching
-- Book information retrieval
-- Successful purchases
-- Data persistence
-- Out-of-stock handling
-- Concurrent purchase requests
-- Order history
+Run from the project root with Docker Desktop and a recent Compose supporting
+!override. The host tests use Python 3.11 and its standard library. Run without
+other writers. Each successful pair of suites records eight real orders and
+restores the original catalog stock and prices. Run the pair again after
+switching modes. Runtime changes last until the frontend restarts.
 
-Detailed test results are available in:
+### Windows CMD
 
-`docs/test-results.md`
-
-
-### Automated Integration Tests
-
-The project includes automated integration tests
-in `tests/integration_test.py`.
-
-After starting all services, run the tests from
-the project root:
-
-```powershell
-docker run --rm --network bazarcom_default -v "${PWD}/tests:/tests:ro" python:3.11-slim python /tests/integration_test.py
+```bat
+set FRONTEND=http://127.0.0.1:5000
+set CATALOG1=http://127.0.0.1:5001
+set CATALOG2=http://127.0.0.1:5003
+set ORDER1=http://127.0.0.1:5002
+set ORDER2=http://127.0.0.1:5005
+curl -H "Content-Type: application/json" -d "{\"enabled\":false}" %FRONTEND%/cache/config
+python tests/integration_test_part2.py
+python tests/consistency_test.py
+curl -H "Content-Type: application/json" -d "{\"enabled\":true}" %FRONTEND%/cache/config
+python tests/integration_test_part2.py
+python tests/consistency_test.py
+curl %FRONTEND%/cache/stats
+curl -X POST %FRONTEND%/cache/clear
 ```
 
-The test suite checks search, book information,
-invalid requests, stock validation, concurrent
-purchases, and order recording.
+### Bash
 
-Latest test execution:
+```bash
+export FRONTEND=http://127.0.0.1:5000
+export CATALOG1=http://127.0.0.1:5001 CATALOG2=http://127.0.0.1:5003
+export ORDER1=http://127.0.0.1:5002 ORDER2=http://127.0.0.1:5005
+for mode in false true; do
+  curl -H 'Content-Type: application/json' -d "{\"enabled\":$mode}" "$FRONTEND/cache/config"
+  python3 tests/integration_test_part2.py
+  python3 tests/consistency_test.py
+done
+curl "$FRONTEND/cache/stats"
+curl -X POST "$FRONTEND/cache/clear"
+```
 
-- Passed: 10
-- Failed: 0
+POST /cache/invalidate/{id} removes one info entry and every search.
+POST /cache/clear resets entries and counters. GET /cache/stats reports
+capacity, logging, enabled state, entries, evictions and lookup statistics.
+See the saved [off](docs/test-output-cache-off.txt), [on](docs/test-output-cache-on.txt)
+and [consistency](docs/consistency-test-output.txt) runs.
 
-**Note:** The concurrency test creates two real
-orders in the SQLite database. It restores the
-original book quantity but does not delete the
-newly recorded orders.
+### Experiments in Windows CMD or Bash
 
+These same commands work in both shells. The separate project uses temporary
+databases, publishes no ports and installs matplotlib only in its runner.
+Finish with the down command even if the experiment fails.
+
+```bash
+docker compose -p bazarlabbench -f docker-compose.yml -f tests/benchmark.yml build runner
+docker compose -p bazarlabbench -f docker-compose.yml -f tests/benchmark.yml up --build -d --wait
+docker compose -p bazarlabbench -f docker-compose.yml -f tests/benchmark.yml run --rm runner
+docker compose -p bazarlabbench -f docker-compose.yml -f tests/benchmark.yml down
+```
+
+The runner executes tests/experiments.py with 300 requests per case and
+three repetitions. Replace `run --rm runner` with `run --rm -e N=30 -e REPS=1 runner`
+for a quick run. Each run replaces the [report](docs/results.md), CSV and charts.
+Running directly against persistent services leaves purchase history behind.
 
 ## 11. Stopping the Application
 
@@ -279,7 +290,7 @@ Persistent Docker volumes are retained.
 
 ## 12. Known Limitations
 
-- The bookstore contains four predefined books.
+- The bookstore contains seven predefined books.
 - No graphical user interface is implemented.
 - No authentication or payment system is included.
 - Cross-service transactions are not fully atomic.
@@ -299,8 +310,6 @@ Persistent Docker volumes are retained.
 
 Possible extensions include:
 
-- Automated integration and concurrency tests
-- Health checks and retry mechanisms
 - Improved distributed transaction handling
 - Authentication and authorization
 - Inventory management endpoints

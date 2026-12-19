@@ -95,6 +95,7 @@ services:
     environment:
       CATALOG_URLS: "http://catalog:5001,http://catalog2:5001"
       ORDER_URLS: "http://order:5002,http://order2:5002"
+      CACHE_ENABLED: "false"
     depends_on:
       catalog:
         condition: service_healthy

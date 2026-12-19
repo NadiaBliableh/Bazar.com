@@ -87,8 +87,8 @@ services:
     ports:
       - "5000:5000"
     environment:
-      CATALOG_URL: http://catalog:5001
-      ORDER_URL: http://order:5002
+      CATALOG_URLS: "http://catalog:5001,http://catalog2:5001"
+      ORDER_URLS: "http://order:5002,http://order2:5002"
     depends_on:
       catalog:
         condition: service_healthy

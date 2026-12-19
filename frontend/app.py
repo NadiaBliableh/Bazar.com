@@ -1,10 +1,11 @@
 
 import os
+from collections import OrderedDict
 import requests
 
 from threading import Lock
 from urllib.parse import quote
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request
 
 app = Flask(__name__)
 
@@ -44,53 +45,96 @@ CACHE_ENABLED = os.environ.get(
     "CACHE_ENABLED", "false"
 ).lower() in ("true", "1", "yes")
 
-cache = {}
+CACHE_LOG = os.getenv("CACHE_LOG", "true").lower() in ("true", "1", "yes")
+CACHE_MAX_ENTRIES = max(0, int(os.getenv("CACHE_MAX_ENTRIES", "100")))
+cache = OrderedDict()
 cache_lock = Lock()
+cache_hits = cache_misses = evictions = 0
+book_versions = {}
+search_version = generation = 0
 
-cache_hits = 0
-cache_misses = 0
+
+def trace(message):
+    if CACHE_LOG:
+        print(message, flush=True)
 
 
-def get_cached_data(key):
+def version(book_id):
+    # Called under cache_lock. A clear also fences all outstanding misses.
+    return generation, (search_version if book_id is None else book_versions.get(book_id, 0))
+
+
+def get_cached_data(key, book_id=None):
     global cache_hits, cache_misses
-
-    if not CACHE_ENABLED:
-        return False, None
-
     with cache_lock:
-
+        if not CACHE_ENABLED:
+            return False, None, None
         if key in cache:
             cache_hits += 1
-
-            print(
-                f"[Cache HIT] {key}",
-                flush=True
-            )
-
-            return True, cache[key]
+            cache.move_to_end(key)
+            trace(f"[Cache HIT] {key}")
+            return True, cache[key], None
 
         cache_misses += 1
-
-        print(
-            f"[Cache MISS] {key}",
-            flush=True
-        )
-
-        return False, None
+        trace(f"[Cache MISS] {key}")
+        return False, None, version(book_id)
 
 
-def store_cached_data(key, data):
-
-    if not CACHE_ENABLED:
+def store_cached_data(key, data, snapshot, book_id=None):
+    global evictions
+    if snapshot is None:
         return
-
     with cache_lock:
+        if snapshot != version(book_id):
+            print(f"[Cache SKIP-STORE stale] {key}", flush=True)
+            return
         cache[key] = data
+        cache.move_to_end(key)
+        if len(cache) > CACHE_MAX_ENTRIES:
+            cache.popitem(last=False)
+            evictions += 1
+        trace(f"[Cache STORE] {key}")
 
-    print(
-        f"[Cache STORE] {key}",
-        flush=True
-    )
+
+@app.post("/cache/invalidate/<int:book_id>")
+def invalidate(book_id):
+    global search_version
+    with cache_lock:
+        book_versions[book_id] = book_versions.get(book_id, 0) + 1
+        search_version += 1
+        removed = [k for k in cache if k == f"info:{book_id}" or k.startswith("search:")]
+        for key in removed:
+            del cache[key]
+    print(f"[Cache INVALIDATE] book={book_id} removed={len(removed)}", flush=True)
+    return jsonify(book_id=book_id, removed=removed, count=len(removed))
+
+
+def reset_cache():
+    global generation, cache_hits, cache_misses, evictions
+    generation += 1
+    cache.clear()
+    book_versions.clear()
+    cache_hits = cache_misses = evictions = 0
+
+
+@app.post("/cache/clear")
+def clear_cache():
+    with cache_lock:
+        reset_cache()
+    return jsonify(get_cache_stats())
+
+
+@app.post("/cache/config")
+def configure_cache():
+    global CACHE_ENABLED
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or not isinstance(data.get("enabled"), bool):
+        return jsonify(error="enabled must be a boolean"), 400
+    with cache_lock:
+        if CACHE_ENABLED != data["enabled"]:
+            CACHE_ENABLED = data["enabled"]
+            reset_cache()
+    return jsonify(get_cache_stats())
 
 
 def get_cache_stats():
@@ -107,6 +151,9 @@ def get_cache_stats():
         return {
             "enabled": CACHE_ENABLED,
             "entries": len(cache),
+            "max_entries": CACHE_MAX_ENTRIES,
+            "log": CACHE_LOG,
+            "evictions": evictions,
             "hits": cache_hits,
             "misses": cache_misses,
             "total_lookups": total,
@@ -125,10 +172,7 @@ def get_catalog_url():
             catalog_index + 1
         ) % len(CATALOG_URLS)
 
-    print(
-        f"[Round Robin] Catalog selected: {url}",
-        flush=True
-    )
+    trace(f"[Round Robin] Catalog selected: {url}")
 
     return url
 
@@ -142,10 +186,7 @@ def get_order_url():
             order_index + 1
         ) % len(ORDER_URLS)
 
-    print(
-        f"[Round Robin] Order selected: {url}",
-        flush=True
-    )
+    trace(f"[Round Robin] Order selected: {url}")
 
     return url
 
@@ -177,7 +218,7 @@ def search(topic):
     cache_key = f"search:{topic}"
 
     # Check cache before contacting catalog
-    found, cached_books = get_cached_data(cache_key)
+    found, cached_books, snapshot = get_cached_data(cache_key)
 
     if found:
         return jsonify(cached_books), 200
@@ -195,26 +236,7 @@ def search(topic):
 
         # Cache successful search results only
         if response.status_code == 200:
-            store_cached_data(cache_key, books)
-
-        print(
-            f"\nSearch results for: {topic}",
-            flush=True
-        )
-
-        if isinstance(books, list):
-
-            for book in books:
-                print(
-                    f"ID: {book['id']} | "
-                    f"Title: {book['title']} | "
-                    f"Price: ${book['price']} | "
-                    f"Quantity: {book['quantity']}",
-                    flush=True
-                )
-
-        else:
-            print(books, flush=True)
+            store_cached_data(cache_key, books, snapshot)
 
         return jsonify(books), response.status_code
 
@@ -231,7 +253,7 @@ def info(item_number):
     cache_key = f"info:{item_number}"
 
     # Check cache before contacting catalog
-    found, cached_book = get_cached_data(cache_key)
+    found, cached_book, snapshot = get_cached_data(cache_key, item_number)
 
     if found:
         return jsonify(cached_book), 200
@@ -247,26 +269,8 @@ def info(item_number):
 
         book = response.json()
 
-        print(
-            f"\nBook information for ID {item_number}:",
-            flush=True
-        )
-
         if response.status_code == 200:
-
-            # Cache successful info results only
-            store_cached_data(cache_key, book)
-
-            print(
-                f"Title: {book['title']}\n"
-                f"Subject: {book['subject']}\n"
-                f"Price: ${book['price']}\n"
-                f"Quantity: {book['quantity']}",
-                flush=True
-            )
-
-        else:
-            print(book, flush=True)
+            store_cached_data(cache_key, book, snapshot, item_number)
 
         return jsonify(book), response.status_code
 

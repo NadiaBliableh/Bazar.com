@@ -1,0 +1,38 @@
+
+=== BAZAR.COM PART 2 INTEGRATION TESTS ===
+
+PASS: All five services are available
+PASS: Catalog contains seven books
+PASS: Three new books exist
+PASS: Initial catalogs match
+PASS: Initial orders match
+PASS: Round Robin configuration
+PASS: Search books
+PASS: Case-insensitive search
+PASS: Book information
+PASS: Repeated frontend reads return identical data
+PASS: Book not found
+PASS: Prevent negative stock
+PASS: Reject invalid order on primary
+PASS: Reject invalid order on backup
+PASS: Primary catalog update replicated
+PASS: Backup catalog write forwarded and replicated
+PASS: Restore original book price
+PASS: Prepare synchronized test stock
+PASS: Concurrent purchases: 2 successes
+PASS: Concurrent purchases: 3 rejected
+PASS: Stock is zero on both catalog replicas
+PASS: Successful orders recorded
+PASS: Successful orders have unique IDs
+PASS: Orders replicated after concurrent purchases
+PASS: Out-of-stock purchases rejected
+PASS: Rejected purchases do not create orders
+PASS: Restore original stock on both replicas
+PASS: Final catalogs match
+PASS: Final orders match
+PASS: No negative stock in catalog
+
+=== PART 2 TEST SUMMARY ===
+Passed: 30
+Failed: 0
+Total: 30

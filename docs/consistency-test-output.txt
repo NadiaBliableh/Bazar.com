@@ -1,0 +1,30 @@
+Consistency tests, cache enabled = False
+PASS: Cache bypass
+First read after purchase: 6.152 ms
+PASS: Immediate purchase visibility
+PASS: First read misses when enabled
+PASS: Catalog 1 price visible in info and search
+PASS: Catalog 2 price visible in info and search
+PASS: Search reflects stock change
+PASS: Each buy decrements once
+PASS: Concurrent reads respect completed buys
+PASS: Final frontend and both catalogs agree
+PASS: Original book restored
+PASS: Catalog replicas agree
+PASS: Order replicas agree
+Passed: 12 Failed: 0 Total: 12
+Consistency tests, cache enabled = True
+PASS: Miss then hit
+First read after purchase: 5.562 ms
+PASS: Immediate purchase visibility
+PASS: First read misses when enabled
+PASS: Catalog 1 price visible in info and search
+PASS: Catalog 2 price visible in info and search
+PASS: Search reflects stock change
+PASS: Each buy decrements once
+PASS: Concurrent reads respect completed buys
+PASS: Final frontend and both catalogs agree
+PASS: Original book restored
+PASS: Catalog replicas agree
+PASS: Order replicas agree
+Passed: 12 Failed: 0 Total: 12

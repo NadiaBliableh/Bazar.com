@@ -1,14 +1,17 @@
+import os
 
 import json
 import urllib.request
 import urllib.error
 from concurrent.futures import ThreadPoolExecutor
 
-FRONTEND = "http://frontend:5000"
-CATALOG1 = "http://catalog:5001"
-CATALOG2 = "http://catalog2:5001"
-ORDER1 = "http://order:5002"
-ORDER2 = "http://order2:5002"
+INTERNAL_CATALOGS = ["http://catalog:5001", "http://catalog2:5001"]
+INTERNAL_ORDERS = ["http://order:5002", "http://order2:5002"]
+FRONTEND = os.environ.get("FRONTEND", "http://frontend:5000")
+CATALOG1 = os.environ.get("CATALOG1", INTERNAL_CATALOGS[0])
+CATALOG2 = os.environ.get("CATALOG2", INTERNAL_CATALOGS[1])
+ORDER1 = os.environ.get("ORDER1", INTERNAL_ORDERS[0])
+ORDER2 = os.environ.get("ORDER2", INTERNAL_ORDERS[1])
 
 passed = 0
 failed = 0
@@ -130,8 +133,8 @@ check(
     "Round Robin configuration",
     status == 200
     and config.get("load_balancing") == "Round Robin"
-    and config.get("catalog_replicas") == [CATALOG1, CATALOG2]
-    and config.get("order_replicas") == [ORDER1, ORDER2]
+    and config.get("catalog_replicas") == INTERNAL_CATALOGS
+    and config.get("order_replicas") == INTERNAL_ORDERS
 )
 
 

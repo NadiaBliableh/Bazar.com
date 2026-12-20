@@ -86,7 +86,7 @@ def store_cached_data(key, data, snapshot, book_id=None):
         return
     with cache_lock:
         if snapshot != version(book_id):
-            print(f"[Cache SKIP-STORE stale] {key}", flush=True)
+            trace(f"[Cache SKIP-STORE stale] {key}")
             return
         cache[key] = data
         cache.move_to_end(key)
@@ -105,7 +105,7 @@ def invalidate(book_id):
         removed = [k for k in cache if k == f"info:{book_id}" or k.startswith("search:")]
         for key in removed:
             del cache[key]
-    print(f"[Cache INVALIDATE] book={book_id} removed={len(removed)}", flush=True)
+    trace(f"[Cache INVALIDATE] book={book_id} removed={len(removed)}")
     return jsonify(book_id=book_id, removed=removed, count=len(removed))
 
 

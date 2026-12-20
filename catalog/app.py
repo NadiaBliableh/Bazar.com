@@ -115,9 +115,13 @@ def execute_replicated_update(book_id, sql, values, conflict_message):
             return jsonify(error="Cache invalidation failed before write"), 503
 
         result, status = apply_update(book_id, sql, values, conflict_message)
-        if status == 200 and not invalidate(book_id, "post"):
-            return jsonify(error="Cache invalidation failed after commit",
-                           message="Write committed; do not retry blindly"), 503
+        if status == 200:
+            if not invalidate(book_id, "post"):
+                return jsonify(error="Cache invalidation failed after commit",
+                               message="Write committed; do not retry blindly"), 503
+        elif status in (500, 503):
+            # The backup may have applied the write before the primary rolled back.
+            invalidate(book_id, "post")  # Best effort, keep the original error.
 
     return result, status
 
@@ -446,6 +450,9 @@ def recover_replication():
                     "error": "Recovery failed",
                     "replication_failed": True
                 }), 503
+
+        for book in books:
+            invalidate(book["id"], "recover")
 
         REPLICATION_FAILED = False
 

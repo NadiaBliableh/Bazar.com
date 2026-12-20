@@ -1,0 +1,21 @@
+services:
+  catalog: &backend
+    ports: !reset []
+    volumes: !override []
+    tmpfs: /data
+  catalog2: *backend
+  order: *backend
+  order2: *backend
+  frontend:
+    ports: !reset []
+    environment:
+      CACHE_LOG: "false"
+  runner:
+    build:
+      context: ./tests
+      dockerfile: Dockerfile.experiments
+    volumes:
+      - ./tests:/tests:ro
+      - ./docs:/docs
+    profiles: [measure]
+    command: python -u /tests/experiments.py
